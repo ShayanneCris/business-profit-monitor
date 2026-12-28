@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Business Profit Monitor</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 860px; padding: 0 1rem; background: #f2f8f9; color: #17323a; }
+  h1 { color: #0f5e68; }
+  .cards { display: flex; gap: 1rem; flex-wrap: wrap; }
+  .card { background: #fff; border: 1px solid #cfe3e6; border-radius: 12px; padding: 1rem 1.25rem; flex: 1; min-width: 150px; }
+  .card b { font-size: 1.4rem; display: block; }
+  .alert { background: #fff3e0; border-left: 4px solid #e08a00; padding: .6rem 1rem; margin: .5rem 0; border-radius: 6px; }
+  button { background: #0f5e68; color: #fff; border: 0; border-radius: 8px; padding: .6rem 1rem; cursor: pointer; }
+  canvas { background: #fff; border: 1px solid #cfe3e6; border-radius: 12px; width: 100%; }
+</style>
+</head>
+<body>
+<h1>Business Profit Monitor</h1>
+<p>Monthly profit, margin, forecast and automatic alerts for a small business.</p>
+<button onclick="importSample()">Import sample data</button>
+<div class="cards" id="cards"></div>
+<h2>Profit by month</h2>
+<canvas id="chart" width="820" height="280"></canvas>
+<h2>Alerts</h2>
+<div id="alerts"></div>
+<script>
+const money = v => "$" + v.toLocaleString("en-US", {minimumFractionDigits: 2});
+
+async function importSample() {
+  await fetch("/api/import-sample", {method: "POST"});
+  load();
+}
+
+async function load() {
+  const [summary, months] = await Promise.all([
+    fetch("/api/summary").then(r => r.json()),
+    fetch("/api/months").then(r => r.json()),
+  ]);
+  document.getElementById("cards").innerHTML = `
+    <div class="card">Total revenue<b>${money(summary.total_revenue)}</b></div>
+    <div class="card">Total profit<b>${money(summary.total_profit)}</b></div>
+    <div class="card">Overall margin<b>${summary.overall_margin_percent}%</b></div>
+    <div class="card">Next month estimate<b>${summary.forecast.estimated_profit === null ? "—" : money(summary.forecast.estimated_profit)}</b></div>`;
+  document.getElementById("alerts").innerHTML = summary.alerts.length
+    ? summary.alerts.map(a => `<div class="alert">⚠ ${a.message}</div>`).join("")
+    : "<p>No alerts. Profit and margin look healthy.</p>";
+  drawChart(months);
+}
+
+function drawChart(months) {
+  const canvas = document.getElementById("chart");
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!months.length) { ctx.fillText("Import the sample data to see the chart.", 20, 40); return; }
+  const max = Math.max(...months.map(m => m.profit), 1);
+  const barWidth = canvas.width / months.length * 0.6;
+  const step = canvas.width / months.length;
+  months.forEach((m, i) => {
+    const height = m.profit / max * 220;
+    ctx.fillStyle = m.margin_percent < 15 ? "#e08a00" : "#2e8b9a";
+    ctx.fillRect(i * step + step * 0.2, 250 - height, barWidth, height);
+    ctx.fillStyle = "#17323a";
+    ctx.fillText(m.month, i * step + step * 0.2, 268);
+    ctx.fillText(money(m.profit), i * step + step * 0.2, 242 - height);
+  });
+}
+load();
+</script>
+</body>
+</html>
